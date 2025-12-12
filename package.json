@@ -1,0 +1,20 @@
+{
+  "name": "api-rest-versionada",
+  "version": "1.0.0",
+  "description": "",
+  "main": "api-rest-completa-versionada.js",
+  "scripts": {
+    "start": "node api-rest-completa-versionada.js",
+    "dev": "nodemon api-rest-completa-versionada.js"
+  },
+  "keywords": [],
+  "author": "Alejandro Barrera <alejandro91dark@hotmail.es>",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "express": "^5.2.1"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.11"
+  }
+}
