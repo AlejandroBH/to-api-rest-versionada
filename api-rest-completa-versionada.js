@@ -4,6 +4,8 @@ const app = express();
 const jwt = require("jsonwebtoken");
 const rateLimit = require("express-rate-limit");
 const morgan = require("morgan");
+const swaggerJsDoc = require("swagger-jsdoc");
+const swaggerUi = require("swagger-ui-express");
 
 app.use(express.json());
 
@@ -71,6 +73,67 @@ const loggerFormat =
   ":method :url :status :res[content-length] - :response-time ms | User: :user";
 
 app.use(morgan(loggerFormat));
+
+// DOCUMENTACIÓN AUTOMÁTICA CON SWAGGER
+const swaggerOptions = {
+  definition: {
+    openapi: "3.0.0",
+    info: {
+      title: "API REST Versionada",
+      version: "2.0.0",
+      description: "Documentación automática",
+    },
+    servers: [{ url: "http://localhost:3000" }],
+    components: {
+      securitySchemes: {
+        bearerAuth: {
+          type: "http",
+          scheme: "bearer",
+          bearerFormat: "JWT",
+        },
+      },
+    },
+    paths: {
+      "/api/auth/login": {
+        post: {
+          tags: ["Autenticación"],
+          summary: "Login de usuario",
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    username: { type: "string" },
+                    password: { type: "string" },
+                  },
+                },
+              },
+            },
+          },
+          responses: {
+            200: { description: "Token generado con éxito" },
+            401: { description: "Credenciales incorrectas" },
+          },
+        },
+      },
+      "/api/v2/productos": {
+        get: {
+          tags: ["Productos V2"],
+          summary: "Listar productos",
+          responses: {
+            200: { description: "Lista de productos" },
+          },
+        },
+      },
+    },
+  },
+  apis: [],
+};
+
+const swaggerDocs = swaggerJsDoc(swaggerOptions);
+app.use("/documentacion", swaggerUi.serve, swaggerUi.setup(swaggerDocs));
 
 // CONFIGURACIÓN DE RATE LIMIT
 
@@ -172,6 +235,32 @@ function sendResponse(res, data, statusCode = 200, format = "json") {
 }
 
 // Router de autenticación
+/**
+ * @openapi
+ * /api/auth/login:
+ * post:
+ * tags:
+ * - Autenticación
+ * summary: Iniciar sesión para obtener un token JWT
+ * requestBody:
+ * required: true
+ * content:
+ * application/json:
+ * schema:
+ * type: object
+ * properties:
+ * username:
+ * type: string
+ * password:
+ * type: string
+ * responses:
+ * 200:
+ * description: Login exitoso
+ * 401:
+ * description: Contraseña incorrecta
+ * 404:
+ * description: Usuario no encontrado
+ */
 app.post("/api/auth/login", async (req, res) => {
   const { username, password } = req.body;
 
@@ -304,6 +393,37 @@ v1Router.post("/productos", (req, res) => {
 });
 
 // API V2 - Avanzada
+/**
+ * @openapi
+ * /api/v2/productos:
+ * get:
+ * tags:
+ * - Productos V2
+ * summary: Obtener lista de productos con filtros
+ * parameters:
+ * - in: query
+ * name: categoria
+ * schema:
+ * type: string
+ * - in: query
+ * name: precio_min
+ * schema:
+ * type: number
+ * responses:
+ * 200:
+ * description: Operación exitosa
+ * content:
+ * application/json:
+ * schema:
+ * type: object
+ * properties:
+ * success:
+ * type: boolean
+ * data:
+ * type: array
+ * items:
+ * type: object
+ */
 v2Router.get("/productos", (req, res) => {
   const {
     categoria,
