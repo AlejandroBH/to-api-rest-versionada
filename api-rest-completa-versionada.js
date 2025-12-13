@@ -2,6 +2,7 @@
 const express = require("express");
 const app = express();
 const jwt = require("jsonwebtoken");
+const rateLimit = require("express-rate-limit");
 
 app.use(express.json());
 
@@ -61,6 +62,25 @@ function objectToXML(obj, rootName = "response") {
 
   return `<?xml version="1.0" encoding="UTF-8"?>\n${toXML(obj, rootName)}`;
 }
+
+// CONFIGURACIÓN DE RATE LIMIT
+
+// Limitador general para toda la API
+const apiLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    error: "Demasiadas peticiones",
+    message:
+      "Has excedido el límite de 5 peticiones en 15 minutos. Intenta más tarde.",
+  },
+  // Adaptamos la respuesta al formato solicitado (JSON, XML, etc.) usando tu función
+  handler: (req, res, next, options) => {
+    sendResponse(res, options.message, 429, req.requestedFormat);
+  },
+});
 
 // MIDDLEWARES DE AUTENTICACIÓN
 
@@ -190,6 +210,8 @@ function createVersionedRouter(version) {
 
   return router;
 }
+
+app.use("/api/", apiLimiter);
 
 const v1Router = createVersionedRouter("v1");
 const v2Router = createVersionedRouter("v2");
