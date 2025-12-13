@@ -6,6 +6,7 @@ const rateLimit = require("express-rate-limit");
 const morgan = require("morgan");
 const swaggerJsDoc = require("swagger-jsdoc");
 const swaggerUi = require("swagger-ui-express");
+const axios = require("axios");
 
 app.use(express.json());
 
@@ -41,7 +42,11 @@ let productos = [
   },
 ];
 
+// Almacenamiento simulado de webhooks
+let webhooks = [];
+
 let siguienteId = 3;
+let siguienteWebhookId = 1;
 
 // Función helper para XML
 function objectToXML(obj, rootName = "response") {
@@ -153,6 +158,36 @@ const apiLimiter = rateLimit({
     sendResponse(res, options.message, 429, req.requestedFormat);
   },
 });
+
+// SISTEMA WEBHOOK
+async function dispararWebhooks(evento, data) {
+  const suscripciones = webhooks.filter(
+    (w) => w.evento === evento || w.evento === "*"
+  );
+
+  console.log(
+    `[Webhook] Disparando evento "${evento}" para ${suscripciones.length} suscriptores.`
+  );
+
+  suscripciones.forEach(async (webhook) => {
+    try {
+      await axios.post(
+        webhook.url,
+        {
+          evento,
+          timestamp: new Date().toISOString(),
+          data,
+        },
+        { timeout: 5000 }
+      );
+      console.log(`[Webhook] Notificación enviada con éxito a: ${webhook.url}`);
+    } catch (error) {
+      console.error(
+        `[Webhook] Error enviando a ${webhook.url}: ${error.message}`
+      );
+    }
+  });
+}
 
 // MIDDLEWARES DE AUTENTICACIÓN
 
@@ -311,8 +346,54 @@ function createVersionedRouter(version) {
 
 app.use("/api/", apiLimiter);
 
+const webhookRouter = express.Router();
 const v1Router = createVersionedRouter("v1");
 const v2Router = createVersionedRouter("v2");
+
+// Listar mis webhooks
+webhookRouter.get("/", (req, res) => {
+  sendResponse(res, webhooks, 200, req.requestedFormat);
+});
+
+// Suscribirse a un evento
+webhookRouter.post("/", (req, res) => {
+  const { url, evento } = req.body;
+
+  if (!url || !evento) {
+    return sendResponse(
+      res,
+      { error: "URL y evento son requeridos" },
+      400,
+      req.requestedFormat
+    );
+  }
+
+  const nuevoWebhook = {
+    id: siguienteWebhookId++,
+    url,
+    evento,
+  };
+
+  webhooks.push(nuevoWebhook);
+  sendResponse(
+    res,
+    { mensaje: "Suscripción exitosa", webhook: nuevoWebhook },
+    201,
+    req.requestedFormat
+  );
+});
+
+// Eliminar suscripción
+webhookRouter.delete("/:id", (req, res) => {
+  const id = parseInt(req.params.id);
+  webhooks = webhooks.filter((w) => w.id !== id);
+  sendResponse(
+    res,
+    { mensaje: "Suscripción eliminada" },
+    200,
+    req.requestedFormat
+  );
+});
 
 // API V1 - Básica
 v1Router.get("/productos", (req, res) => {
@@ -549,6 +630,7 @@ v2Router.post("/productos", verificarToken, (req, res) => {
   };
 
   productos.push(nuevoProducto);
+  dispararWebhooks("producto.creado", nuevoProducto); // dispara webhook
 
   sendResponse(
     res,
@@ -623,6 +705,7 @@ v2Router.delete("/productos/:id", verificarToken, (req, res) => {
   }
 
   const productoEliminado = productos.splice(indice, 1)[0];
+  dispararWebhooks("producto.eliminado", productoEliminado); // dispara webhook
 
   sendResponse(
     res,
@@ -641,6 +724,7 @@ app.use("/api/v1", v1Router);
 app.use("/api/v2", v2Router);
 
 // Versión por defecto (v2)
+app.use("/api/v2/webhooks", verificarToken, webhookRouter);
 app.use("/api", v2Router);
 
 // Información de versiones
