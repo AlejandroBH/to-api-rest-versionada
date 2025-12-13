@@ -1,7 +1,21 @@
 // api-rest-completa-versionada.js
 const express = require("express");
 const app = express();
+const jwt = require("jsonwebtoken");
+
 app.use(express.json());
+
+const JWT_SECRET = "clave-ultra-secreta";
+
+// Base de datos simulada
+let usuarios = [
+  {
+    id: 1,
+    username: "admin",
+    password: "password123",
+    rol: "admin",
+  },
+];
 
 // Base de datos simulada
 let productos = [
@@ -48,6 +62,45 @@ function objectToXML(obj, rootName = "response") {
   return `<?xml version="1.0" encoding="UTF-8"?>\n${toXML(obj, rootName)}`;
 }
 
+// MIDDLEWARES DE AUTENTICACIÓN
+
+// Generar Token
+function generarToken(usuario) {
+  return jwt.sign(
+    { id: usuario.id, username: usuario.username, rol: usuario.rol },
+    JWT_SECRET,
+    { expiresIn: "1h" }
+  );
+}
+
+// Middleware para proteger rutas
+const verificarToken = (req, res, next) => {
+  const authHeader = req.headers["authorization"];
+  const token = authHeader && authHeader.split(" ")[1];
+
+  if (!token) {
+    return sendResponse(
+      res,
+      { error: "Acceso denegado. Token no proporcionado" },
+      401,
+      req.requestedFormat
+    );
+  }
+
+  try {
+    const verificado = jwt.verify(token, JWT_SECRET);
+    req.user = verificado;
+    next();
+  } catch (error) {
+    sendResponse(
+      res,
+      { error: "Token inválido o expirado" },
+      403,
+      req.requestedFormat
+    );
+  }
+};
+
 // Middleware de content negotiation
 app.use((req, res, next) => {
   const accept = req.headers.accept || "";
@@ -88,6 +141,42 @@ function sendResponse(res, data, statusCode = 200, format = "json") {
       return res.json(data);
   }
 }
+
+// Router de autenticación
+app.post("/api/auth/login", async (req, res) => {
+  const { username, password } = req.body;
+
+  const usuario = usuarios.find((u) => u.username === username);
+  if (!usuario) {
+    return sendResponse(
+      res,
+      { error: "Usuario no encontrado" },
+      404,
+      req.requestedFormat
+    );
+  }
+
+  if (usuario.password !== password) {
+    return sendResponse(
+      res,
+      { error: "Contraseña incorrecta" },
+      401,
+      req.requestedFormat
+    );
+  }
+
+  const token = generarToken(usuario);
+  sendResponse(
+    res,
+    {
+      mensaje: "Login exitoso",
+      token,
+      user: { username: usuario.username, rol: usuario.rol },
+    },
+    200,
+    req.requestedFormat
+  );
+});
 
 // Crear routers versionados
 function createVersionedRouter(version) {
@@ -274,7 +363,7 @@ v2Router.get("/productos/:id", (req, res) => {
   );
 });
 
-v2Router.post("/productos", (req, res) => {
+v2Router.post("/productos", verificarToken, (req, res) => {
   const { nombre, precio, categoria, stock } = req.body;
 
   if (!nombre || !precio) {
@@ -322,7 +411,7 @@ v2Router.post("/productos", (req, res) => {
   );
 });
 
-v2Router.put("/productos/:id", (req, res) => {
+v2Router.put("/productos/:id", verificarToken, (req, res) => {
   const id = parseInt(req.params.id);
   const indice = productos.findIndex((p) => p.id === id);
 
@@ -369,7 +458,7 @@ v2Router.put("/productos/:id", (req, res) => {
   );
 });
 
-v2Router.delete("/productos/:id", (req, res) => {
+v2Router.delete("/productos/:id", verificarToken, (req, res) => {
   const id = parseInt(req.params.id);
   const indice = productos.findIndex((p) => p.id === id);
 
@@ -487,7 +576,7 @@ app.get("/", (req, res) => {
       <h3>Filtrar productos:</h3>
       <code>GET /api/productos?categoria=Electrónica&precio_min=100</code>
 
-      <h3>Crear producto:</h3>
+      <h3>Crear producto (requiere autenticación):</h3>
       <code>POST /api/productos</code> con body JSON
     </body>
     </html>
