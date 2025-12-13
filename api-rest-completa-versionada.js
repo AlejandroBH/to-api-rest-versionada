@@ -3,6 +3,7 @@ const express = require("express");
 const app = express();
 const jwt = require("jsonwebtoken");
 const rateLimit = require("express-rate-limit");
+const morgan = require("morgan");
 
 app.use(express.json());
 
@@ -62,6 +63,14 @@ function objectToXML(obj, rootName = "response") {
 
   return `<?xml version="1.0" encoding="UTF-8"?>\n${toXML(obj, rootName)}`;
 }
+
+// LOGGING CON MORGAN
+morgan.token("user", (req) => (req.user ? req.user.username : "Guest"));
+
+const loggerFormat =
+  ":method :url :status :res[content-length] - :response-time ms | User: :user";
+
+app.use(morgan(loggerFormat));
 
 // CONFIGURACIÓN DE RATE LIMIT
 
